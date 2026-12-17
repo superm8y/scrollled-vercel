@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scrollled – Endless Gallery of Videos &amp; Pictures</title>
+<style>
+  :root{--bg:#0e0e11;--panel:#17171c;--line:#2a2a33;--text:#ececf1;--mute:#9a9aa8;--pink:#e8478b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  header{position:sticky;top:0;z-index:10;background:rgba(14,14,17,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .logo{font-weight:800;font-size:20px;letter-spacing:-.5px}.logo b{color:var(--pink)}
+  input,select,button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
+  #subs{flex:1;min-width:200px}
+  button{cursor:pointer}button:hover{border-color:var(--pink)}
+  button.primary{background:var(--pink);border-color:var(--pink);color:#fff;font-weight:600}
+  label{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:13px;white-space:nowrap}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;padding:10px 14px 0}
+  .chip.adult{border-color:#5a2a40}.chip.adult:hover{border-color:var(--pink)}
+  .chips .lbl{align-self:center;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin-right:2px}
+  .chip{padding:5px 11px;border-radius:99px;font-size:13px;cursor:pointer;border:1px solid var(--line);background:var(--panel)}
+  #status{padding:10px 14px;color:var(--mute);font-size:13px}
+  #grid{columns:4 260px;column-gap:10px;padding:0 14px 40px}
+  .card{break-inside:avoid;margin:0 0 10px;background:var(--panel);border-radius:10px;overflow:hidden;position:relative;cursor:pointer}
+  .card img,.card video{display:block;width:100%;height:auto;background:#000}
+  .meta{position:absolute;left:0;right:0;bottom:0;padding:22px 10px 8px;font-size:12px;background:linear-gradient(transparent,rgba(0,0,0,.85));opacity:0;transition:.15s;pointer-events:none}
+  .card:hover .meta{opacity:1}
+  .meta .t{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .meta .s{color:#ccc}
+  .badge{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.7);padding:2px 7px;border-radius:6px;font-size:11px;font-weight:700}
+  #grid.only-image .card[data-kind="video"],#grid.only-video .card[data-kind="image"]{display:none}
+  #sentinel{height:60px}
+  #lb{position:fixed;inset:0;background:rgba(0,0,0,.94);display:none;align-items:center;justify-content:flex-start;flex-direction:column;z-index:50;padding:16px;overflow:auto}
+  #lb.open{display:flex}
+  #lbm{display:flex;flex-direction:column;gap:10px;align-items:center}
+  #lb img,#lb video{max-width:96vw;max-height:82vh;border-radius:8px}
+  #lb .cap{margin:10px 0;max-width:90vw;text-align:center}
+  #lb a{color:var(--pink)}
+  #lb .x{position:fixed;top:12px;right:16px;font-size:30px;cursor:pointer;z-index:2}
+  #err{color:#ff8a8a;padding:0 14px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Scrollled <small style="color:var(--mute);font-size:11px;font-weight:400">v17</small></div>
+  <input id="subs" value="nsfw" aria-label="Subreddits, separated by spaces" spellcheck="false">
+  <select id="sort" aria-label="Sort">
+    <option value="best">Best</option>
+    <option value="hot">Hot</option>
+    <option value="new" selected>New</option>
+    <option value="top">Top</option>
+    <option value="rising">Rising</option>
+  </select>
+  <select id="range" aria-label="Range">
+    <option value="24h">Last 24 hours</option>
+    <option value="midnight">Since midnight (local)</option>
+    <option value="7d">Last 7 days</option>
+  </select>
+  <select id="media" aria-label="Media type">
+    <option value="all">Photos &amp; videos</option>
+    <option value="image">Photos only</option>
+    <option value="video">Videos &amp; GIFs only</option>
+  </select>
+  <button class="primary" id="go">Load</button>
+</header>
+<div class="chips" id="chips18"></div>
+<div id="status"></div>
+<div id="err"></div>
+<div id="grid"></div>
+<div id="sentinel"></div>
+
+<div id="lb"><div class="x" id="lbx">×</div><div id="lbm"></div><div class="cap" id="lbc"></div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const PRESETS_18 = {
+  "NSFW": "nsfw",
+  "Mixed": "nsfw gonewild RealGirls",
+  "GoneWild": "gonewild",
+  "RealGirls": "RealGirls",
+  "Amateur": "Amateur",
+  "Curvy": "gonewildcurvy",
+  "GIFs": "nsfw_gifs",
+  "Video": "60fpsporn",
+  "Australian": "AusNZNSFW AussieAfterDark AussieCouples AussieGF_OC AussieGirls AussieRealGirlsGWnsfw Aussiemilfs AustralianBBWs AustralianNSFW GWAustralia GWDownUnder GWMelbourne GWSydney GirlsOfMelb HotWivesMelbourne MelbNSFW MelbourneGirls MelbourneNSFW Melbournebustybbw Melbournemilfs NaughtyAussie YoungAussieBabes aussiequeens melbbbw realaussiemilfs regionalvictoriagw"
+};
+let st = null, loading = false, gen = 0, seen = new Set();
+
+{
+  const lbl = document.createElement("span"); lbl.className = "lbl"; lbl.textContent = "Popular 18+";
+  $("chips18").appendChild(lbl);
+  Object.entries(PRESETS_18).forEach(([k, v]) => {
+    const c = document.createElement("span");
+    c.className = "chip adult"; c.textContent = k;
+    c.onclick = () => { $("subs").value = v; reset(); };
+    $("chips18").appendChild(c);
+  });
+}
+
+const unesc = x => (x || "").replace(/&amp;/g, "&");
+const midnight = () => { const d = new Date(); d.setHours(0,0,0,0); return d.getTime(); };
+const cutoffMs = () => $("range").value === "midnight" ? midnight() : Date.now() - ($("range").value === "7d" ? 7 : 1) * 864e5;
+const rangeLabel = () => ({ "24h": "the last 24 hours", midnight: "today", "7d": "the last 7 days" })[$("range").value];
+const timeAgo = t => { const s = Math.max(1, (Date.now() - t) / 1000); return s < 3600 ? Math.round(s/60) + "m ago" : s < 86400 ? Math.round(s/3600) + "h ago" : Math.round(s/86400) + "d ago"; };
+
+function subList() {
+  return [...new Set($("subs").value.split(/[\s,+]+/).map(x => x.replace(/^\/?r\//i, "")).filter(Boolean))].slice(0, 40);
+}
+
+// ---- turn a Reddit post into a list of media items ----
+function mediaOf(d) {
+  const out = [];
+  if (d.is_gallery && d.media_metadata) {
+    const ids = d.gallery_data?.items?.map(i => i.media_id) || Object.keys(d.media_metadata);
+    for (const id of ids) {
+      const m = d.media_metadata[id];
+      if (m?.s && m.e !== "RedditVideo") {
+        const full = unesc(m.s.u || m.s.gif), p = m.p?.[Math.min(3, m.p.length - 1)];
+        out.push({ kind: "image", src: full, thumb: unesc(p?.u) || full });
+      }
+    }
+    if (out.length) return out;
+  }
+  const rv = d.secure_media?.reddit_video || d.media?.reddit_video || d.preview?.reddit_video_preview;
+  if (rv?.fallback_url) return [{ kind: "video", src: unesc(rv.fallback_url), poster: unesc(d.preview?.images?.[0]?.source?.url), gif: !!rv.is_gif }];
+  const mp4 = d.preview?.images?.[0]?.variants?.mp4?.source?.url;
+  if (mp4) return [{ kind: "video", src: unesc(mp4), poster: unesc(d.preview.images[0].source.url), gif: true }];
+  const link = d.url || d.url_overridden_by_dest || "";
+  if (/\.gifv$/i.test(link)) return [{ kind: "video", src: link.replace(/\.gifv$/i, ".mp4"), gif: true }];
+  if (/\.(mp4|webm)(\?.*)?$/i.test(link)) return [{ kind: "video", src: link }];
+  if (/\.(jpe?g|png|gif|webp)(\?.*)?$/i.test(link)) {
+    const r = d.preview?.images?.[0]?.resolutions;
+    return [{ kind: "image", src: link, thumb: r?.length ? unesc(r[Math.min(3, r.length - 1)].url) : link }];
+  }
+  return [];
+}
+
+// ---- fetch from Arctic Shift (public Reddit archive) ----
+let dateFmt = "epoch";  // unix seconds; if the server rejects them we retry with ISO dates
+const arcDate = sec => dateFmt === "epoch" ? String(Math.floor(sec)) : new Date(sec * 1000).toISOString().slice(0, 19);
+
+async function fetchSub(t) {
+  const build = () => `https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=${encodeURIComponent(t.name)}&after=${arcDate(st.cutoff / 1000)}&limit=100&sort=desc${t.max ? "&before=" + arcDate(t.max) : ""}`;
+  const go = async () => { try { return await fetch(build()); }
+    catch (e) { throw new Error(`r/${t.name}: couldn't reach Arctic Shift (it may be down, or something is blocking the request; page is running from "${location.origin}").`); } };
+  let r = await go();
+  if (r.status === 400 || r.status === 422) { dateFmt = dateFmt === "epoch" ? "iso" : "epoch"; r = await go(); }
+  if (!r.ok) throw new Error(`r/${t.name}: Arctic Shift returned HTTP ${r.status}`);
+  const j = await r.json();
+  const rows = Array.isArray(j) ? j : (j.data || []);
+  const posts = [];
+  for (const d of rows) { const atts = mediaOf(d); if (atts.length) posts.push({ d, atts }); }
+  st.stats.fetched += rows.length; st.stats.noMedia += rows.length - posts.length;
+  if (rows.length < 100) t.done = true;
+  t.pages = (t.pages || 0) + 1;
+  if (st.sort !== "new" && t.pages >= MAX_PAGES && !t.done) { t.done = true; t.capped = true; }
+  if (rows.length) t.max = rows[rows.length - 1].created_utc;
+  return posts;
+}
+
+const visibleCount = () => { const f = $("media").value; return f === "all" ? $("grid").children.length : $("grid").querySelectorAll(`.card[data-kind="${f}"]`).length; };
+function checkSentinel() {
+  if (st && !loading && !st.tags.every(t => t.done) && $("sentinel").getBoundingClientRect().top < innerHeight + 1200) loadMore();
+}
+
+function renderPosts(list) {
+  let added = 0;
+  for (const p of list) {
+    const id = p.d.id;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    p.atts.slice(0, 4).forEach(m => { $("grid").appendChild(card(p.d, m, p.atts)); added++; });
+  }
+  return added;
+}
+
+// Approximations: the archive can't rank like Reddit does, so the page ranks loaded posts itself.
+const RANK = {
+  top: d => d.score || 0,
+  best: d => (d.score || 0) * (d.upvote_ratio ?? 1),
+  hot: d => { const s = d.score || 0, sign = s > 0 ? 1 : s < 0 ? -1 : 0;
+              return sign * Math.log10(Math.max(Math.abs(s), 1)) + (d.created_utc - 1134028003) / 45000; },
+  rising: d => (d.score || 0) / Math.pow((Date.now() / 1000 - d.created_utc) / 3600 + 2, 1.5)
+};
+function sortPool(list, mode) {
+  const f = RANK[mode];
+  return list.slice().sort((a, b) => f(b.d) - f(a.d) || b.d.created_utc - a.d.created_utc);
+}
+const SORT_NAME = { best: "Best", hot: "Hot", new: "New", top: "Top", rising: "Rising" };
+
+async function loadMore(depth = 0) {
+  if (loading || !st || st.tags.every(t => t.done)) return;
+  loading = true;
+  const myGen = gen;
+  $("status").textContent = "Loading…";
+  try {
+    const active = st.tags.filter(t => !t.done);
+    // run at most 4 requests at a time so long subreddit lists don't hammer the archive
+    const results = new Array(active.length);
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(4, active.length) }, async () => {
+      while (next < active.length) {
+        const i = next++;
+        try { results[i] = { status: "fulfilled", value: await fetchSub(active[i]) }; }
+        catch (e) { results[i] = { status: "rejected", reason: e }; }
+      }
+    }));
+    if (myGen !== gen) return;
+    const errs = results.filter(r => r.status === "rejected").map(r => r.reason.message);
+    active.forEach((t, i) => { if (results[i].status === "rejected") t.done = true; });
+    if (errs.length === active.length)
+      throw new Error(errs.join("\n") + "\n\nArctic Shift may be down, slow, or blocking this page right now (it has no uptime guarantee). Try again in a minute.");
+    const posts = results.filter(r => r.status === "fulfilled").flatMap(r => r.value)
+      .filter(p => p.d.created_utc * 1000 >= st.cutoff)
+      .sort((a, b) => b.d.created_utc - a.d.created_utc);
+    const batch = st.sort !== "new";
+    let added = 0;
+    if (batch) st.pool.push(...posts); else added = renderPosts(posts);
+    const finished = st.tags.every(t => t.done);
+    if (batch && finished) added = renderPosts(sortPool(st.pool, st.sort));
+    $("err").textContent = errs.join("\n");
+    const n = visibleCount(), total = $("grid").children.length;
+    if (batch && !finished) {
+      $("status").textContent = `Loading… ${st.pool.length} posts fetched`;
+    } else {
+      let msg = `${n} items from ${rangeLabel()}` + (batch ? ` · sorted by ${SORT_NAME[st.sort]}` : "") + (finished ? ". That's everything." : "…");
+      if (batch && finished && st.tags.some(t => t.capped)) msg += ` Ranked the newest ${MAX_PAGES * 100} posts per subreddit.`;
+      if (batch && finished && st.pool.length && Math.max(...st.pool.map(p => p.d.score || 0)) < 5)
+        msg += " Heads-up: this archive hasn't recorded final scores for recent posts, so the order is rough. “Last 7 days” ranks better.";
+      $("status").textContent = msg;
+    }
+    if (n === 0 && finished) {
+      const x = st.stats;
+      $("status").textContent = total
+        ? `No ${$("media").value === "image" ? "photos" : "videos or GIFs"} among the ${total} items found for ${rangeLabel()}. Switch the media filter back to “Photos & videos”.`
+        : `Nothing to show for ${rangeLabel()}. Arctic Shift returned ${x.fetched} posts` +
+          (x.noMedia ? `, ${x.noMedia} without Reddit-hosted pictures/videos` : "") + "." +
+          (x.fetched === 0 ? " Its archive may be behind (it can lag by hours), a subreddit name may be misspelled, or the service may be down. Try “Last 7 days”." : "");
+    }
+    loading = false;
+    if (!finished && added === 0 && depth < 25) return await loadMore(depth + 1);
+  } catch (e) {
+    $("err").textContent = "Couldn't load posts: " + e.message;
+    $("status").textContent = "";
+  } finally { loading = false; setTimeout(checkSentinel, 50); }
+}
+
+function card(d, m, all) {
+  const el = document.createElement("div");
+  el.className = "card";
+  el.dataset.kind = m.kind;
+  let node;
+  if (m.kind === "video") {
+    node = document.createElement("video");
+    node.src = m.src; node.muted = true; node.loop = true; node.playsInline = true; node.preload = "metadata";
+    if (m.poster) node.poster = m.poster;
+    el.onmouseenter = () => node.play().catch(()=>{});
+    el.onmouseleave = () => node.pause();
+    io.observe(node);
+  } else {
+    node = document.createElement("img");
+    node.src = m.thumb; node.loading = "lazy"; node.alt = d.title || "";
+  }
+  el.appendChild(node);
+  const badge = m.kind === "video" ? (m.gif ? "GIF" : "▶ VIDEO") : (all.length > 1 ? `▦ ${all.length}` : "");
+  if (badge) { const b = document.createElement("div"); b.className = "badge"; b.textContent = badge; el.appendChild(b); }
+  const meta = document.createElement("div"); meta.className = "meta";
+  meta.innerHTML = `<div class="t"></div><div class="s"></div>`;
+  meta.firstChild.textContent = d.title || "";
+  meta.lastChild.textContent = `r/${d.subreddit}` + (st && st.sort !== "new" && typeof d.score === "number" ? ` · ▲ ${d.score.toLocaleString()}` : "") + ` · ${timeAgo(d.created_utc * 1000)}`;
+  el.appendChild(meta);
+  el.onclick = () => openLB(d, all);
+  return el;
+}
+
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (!matchMedia("(hover:none)").matches) return;
+  e.isIntersecting ? e.target.play().catch(()=>{}) : e.target.pause();
+}), { threshold: .6 });
+
+function openLB(d, all) {
+  const box = $("lbm"); box.innerHTML = "";
+  all.forEach(m => {
+    let n;
+    if (m.kind === "video") { n = document.createElement("video"); n.src = m.src; n.controls = true; n.loop = true; n.playsInline = true; if (all.length === 1) n.autoplay = true; }
+    else { n = document.createElement("img"); n.src = m.src; n.alt = d.title || ""; }
+    box.appendChild(n);
+  });
+  const cap = $("lbc"); cap.textContent = (d.title || "") + " — r/" + d.subreddit + " ";
+  const a = document.createElement("a");
+  a.href = "https://www.reddit.com" + (d.permalink || "/comments/" + d.id); a.target = "_blank"; a.rel = "noopener"; a.textContent = "open post";
+  cap.appendChild(a);
+  $("lb").classList.add("open"); $("lb").scrollTop = 0;
+}
+function closeLB() { $("lb").classList.remove("open"); $("lbm").innerHTML = ""; }
+$("lbx").onclick = closeLB;
+$("lb").onclick = e => { if (e.target === $("lb")) closeLB(); };
+addEventListener("keydown", e => e.key === "Escape" && closeLB());
+
+function reset() {
+  gen++; loading = false; seen.clear();
+  $("grid").innerHTML = ""; $("err").textContent = "";
+  st = { sort: $("sort").value, pool: [], cutoff: cutoffMs(), stats: { fetched: 0, noMedia: 0 }, tags: subList().map(name => ({ name, max: null, done: false })) };
+  if (!st.tags.length) { $("status").textContent = "Enter at least one subreddit."; return; }
+  loadMore();
+}
+$("go").onclick = reset;
+$("subs").addEventListener("keydown", e => e.key === "Enter" && reset());
+$("range").onchange = reset;
+$("sort").onchange = reset;
+$("media").onchange = () => {
+  const f = $("media").value;
+  $("grid").className = f === "all" ? "" : "only-" + f;
+  $("status").textContent = `${visibleCount()} items from ${rangeLabel()}` + (st && st.tags.every(t => t.done) ? ". That's everything." : "…");
+  checkSentinel();
+};
+new IntersectionObserver(es => es[0].isIntersecting && loadMore(), { rootMargin: "1200px" }).observe($("sentinel"));
+reset();
+</script>
+</body>
+</html>
